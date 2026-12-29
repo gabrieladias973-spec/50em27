@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meta 50 mil em 2027</title>
+<meta name="claude:search" content="Tabela interativa de desafio de economia para juntar R$ 50 mil em 2027. A pessoa toca no quadradinho do valor que guardou e vê o total, o que falta e a média mensal necessária. Fundo verde-escuro, título dourado e quadradinhos coloridos por faixa de valor. Também conhecida como cofrinho, desafio dos depósitos ou savings challenge tracker.">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{color-scheme:dark;margin:0;background:#12382f;color:#fff;font:500 16px/1.45 Montserrat,system-ui,sans-serif;overflow-x:clip}
+main{max-width:860px;margin:auto;padding:28px 16px 48px}
+h1{margin:0 0 20px;text-align:center;font-weight:900;font-size:clamp(38px,10vw,52px);line-height:1.05;color:#f5b53f}
+b{font-weight:900;font-variant-numeric:tabular-nums}
+.top{background:#0a261f;border-radius:16px;padding:16px}
+.row{display:flex;justify-content:space-between;gap:12px}
+.row div:last-child{text-align:right}
+.row span,.mes span{display:block;font-size:14px;color:#b9d3c9}
+.row b{font-size:clamp(23px,6.5vw,32px);line-height:1.2}
+#got{color:#86dfa6}
+.bar{height:14px;border-radius:7px;background:#36544b;margin:12px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;width:12.8%;background:#f5b53f;transition:width .3s}
+.top p{margin:0;font-size:14px;color:#b9d3c9}
+.mes{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px}
+.mes b{font-size:20px}
+#msg{margin:0 0 12px;text-align:center;font-size:14px;min-height:20px;color:#ffd98c}
+#grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;background:#fbf8f0;padding:8px;border-radius:14px}
+#grid button{height:46px;border:0;border-radius:7px;font:700 16px Montserrat,system-ui,sans-serif;color:#17251f;padding:0;cursor:pointer;touch-action:manipulation}
+.a{background:#aedcbf}.b{background:#f9df8c}.c{background:#f4baac}
+#grid button[aria-pressed=true]{background:#12382f;color:#a9e8c0;text-decoration:line-through;text-decoration-thickness:2px}
+#grid button:disabled{cursor:wait;opacity:.6}
+#grid button:focus-visible{outline:3px solid #0b57d0;outline-offset:1px}
+@media(min-width:640px){#grid{grid-template-columns:repeat(12,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>R$ 50 mil em 2027</h1>
+<section class="top"><div class="row"><div><span>guardado</span><b id="got">R$ 6.400</b></div><div><span>falta</span><b id="left">R$ 43.600</b></div></div>
+<div class="bar"><i id="fill"></i></div><p id="pct"></p></section>
+<section class="mes"><div><span>marcado neste mês</span><b id="month">R$ 0</b></div><div><span>média mensal até dezembro</span><b id="avg"></b></div></section>
+<p id="msg" role="status">Carregando suas marcações…</p>
+<section id="grid" aria-label="Valores para guardar"></section>
+</main><script>
+{
+const START=6400,GOAL=50000,$=i=>document.getElementById(i);
+// 5 a 655 de 5 em 5, mais um segundo 370 para fechar exatamente 43.600
+const V=[...Array(131)].map((_,i)=>(i+1)*5).concat(370).sort((a,b)=>a-b);
+const R=n=>'R$ '+Math.round(n).toLocaleString('pt-BR');
+const ym=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+let marks={},ref=null,ready=false,busy=false,dirty=false;
+$('grid').innerHTML=V.map((v,i)=>`<button id="q${i}" data-i="${i}" class="${i<48?'a':i<96?'b':'c'}" aria-pressed="false" aria-label="${v} reais" disabled>${v}</button>`).join('');
+const draw=()=>{
+  let sum=0,mon=0,n=0;const now=ym();
+  V.forEach((v,i)=>{const on=!!marks['q'+i],b=$('q'+i);b.setAttribute('aria-pressed',on);b.disabled=!ready;if(on){n++;sum+=v;if(marks['q'+i]===now)mon+=v}});
+  const got=START+sum,left=GOAL-got,d=new Date(),y=d.getFullYear(),m=y<2027?12:y>2027?1:12-d.getMonth();
+  $('got').textContent=R(got);$('left').textContent=R(left);$('fill').style.width=got/GOAL*100+'%';
+  $('pct').textContent=left?`${(got/GOAL*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}% da meta, ${n} de ${V.length} quadradinhos`:'Meta batida! R$ 50 mil guardados.';
+  $('month').textContent=R(mon);$('avg').textContent=R(left/m);
+};
+const say=t=>$('msg').textContent=t,HINT='Guardou? Toque no valor. Toque de novo para desfazer.';
+const save=async()=>{
+  if(!ref)return;dirty=true;if(busy)return;busy=true;
+  try{while(dirty){dirty=false;await ref.set({marks:{...marks}})}say(HINT)}
+  catch(e){dirty=false;say('Não salvou. Verifique a internet e recarregue a página.')}
+  busy=false;
+};
+$('grid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ready)return;const k='q'+b.dataset.i;if(marks[k])delete marks[k];else marks[k]=ym();draw();save()});
+draw();
+const t=setTimeout(()=>{if(!ready)say('Ainda conectando. Se demorar, recarregue a página.')},10000);
+(async()=>{
+  const db=window.claude?.use?await claude.use('db'):null;
+  if(!db){clearTimeout(t);ready=true;draw();say('Sem conexão com o salvamento: o que marcar agora não fica guardado.');return}
+  ref=db.doc('progress/main');
+  ref.onSnapshot(s=>{
+    if(s.metadata?.fromCache&&!ready)return;
+    clearTimeout(t);
+    if(!busy)marks={...(s.exists?s.data().marks:{})};
+    if(!ready){ready=true;say(HINT)}
+    draw();
+  },()=>{clearTimeout(t);say('Não consegui abrir suas marcações. Recarregue a página.')});
+})().catch(()=>say('Não consegui abrir suas marcações. Recarregue a página.'));
+}
+</script></body></html>
