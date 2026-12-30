@@ -26,6 +26,14 @@ b{font-weight:900;font-variant-numeric:tabular-nums}
 .top p{margin:0;font-size:14px;color:#b9d3c9}
 .mes{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px}
 .mes b{font-size:20px}
+#hist{background:#0a261f;border-radius:16px;margin:0 0 16px;padding:0 16px}
+#hist summary{padding:14px 0;font-weight:700;cursor:pointer}
+#hist summary:focus-visible{outline:3px solid #f5b53f;outline-offset:2px;border-radius:7px}
+#months{list-style:none;margin:0;padding:0 0 8px}
+#months li{padding:10px 0;border-top:1px solid #36544b}
+#months div{display:flex;justify-content:space-between;gap:12px}
+#months small{display:block;font-size:14px;color:#b9d3c9}
+#months i{display:block;height:8px;border-radius:4px;background:#86dfa6;margin:6px 0 4px}
 #msg{margin:0 0 12px;text-align:center;font-size:14px;min-height:20px;color:#ffd98c}
 #login{display:flex;gap:8px;max-width:420px;margin:0 auto 16px}
 #login[hidden]{display:none}
@@ -44,6 +52,7 @@ b{font-weight:900;font-variant-numeric:tabular-nums}
 <section class="top"><div class="row"><div><span>guardado</span><b id="got">R$ 6.400</b></div><div><span>falta</span><b id="left">R$ 43.600</b></div></div>
 <div class="bar"><i id="fill"></i></div><p id="pct"></p></section>
 <section class="mes"><div><span>marcado neste mês</span><b id="month">R$ 0</b></div><div><span>média mensal até dezembro</span><b id="avg"></b></div></section>
+<details id="hist"><summary>Histórico mês a mês</summary><ul id="months"></ul></details>
 <p id="msg" role="status">Carregando suas marcações…</p>
 <form id="login" hidden><input id="pw" type="password" aria-label="Senha" placeholder="Senha" autocomplete="current-password" required><button>Entrar</button></form>
 <section id="grid" aria-label="Valores para guardar"></section>
@@ -66,6 +75,22 @@ const draw=()=>{
   $('got').textContent=R(got);$('left').textContent=R(left);$('fill').style.width=got/GOAL*100+'%';
   $('pct').textContent=left?`${(got/GOAL*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}% da meta, ${n} de ${V.length} quadradinhos`:'Meta batida! R$ 50 mil guardados.';
   $('month').textContent=R(mon);$('avg').textContent=R(left/m);
+  history();
+};
+// Um item por mês, do primeiro marcado até hoje, com o mais recente em cima
+const history=()=>{
+  const by={};V.forEach((v,i)=>{const k=marks['q'+i];if(k)by[k]=(by[k]||0)+v});
+  const keys=Object.keys(by).sort();
+  if(!keys.length){$('months').innerHTML='<li><small>Quando você marcar um valor, o mês aparece aqui.</small></li>';return}
+  const end=[keys[keys.length-1],ym()].sort()[1],max=Math.max(...Object.values(by)),out=[];
+  let [y,m]=keys[0].split('-').map(Number),acc=START;
+  for(let k=keys[0];k<=end;k=y+'-'+String(m).padStart(2,'0')){
+    const v=by[k]||0;acc+=v;
+    const name=new Date(y,m-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+    out.unshift(`<li><div><span>${name}</span><b>${R(v)}</b></div>${v?`<i style="width:${v/max*100}%"></i>`:''}<small>total guardado: ${R(acc)}</small></li>`);
+    if(++m>12){m=1;y++}
+  }
+  $('months').innerHTML=out.join('');
 };
 const say=t=>$('msg').textContent=t,HINT='Guardou? Toque no valor. Toque de novo para desfazer.';
 // Na Vercel: /api/marks guarda no banco. O que ainda não foi enviado fica em pending, no aparelho.
