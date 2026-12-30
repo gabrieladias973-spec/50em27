@@ -44,7 +44,10 @@ const START=6400,GOAL=50000,$=i=>document.getElementById(i);
 const V=[...Array(131)].map((_,i)=>(i+1)*5).concat(370).sort((a,b)=>a-b);
 const R=n=>'R$ '+Math.round(n).toLocaleString('pt-BR');
 const ym=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
-let marks={},ref=null,ready=false,busy=false,dirty=false;
+// Fora do Claude não há banco: as marcações ficam no navegador deste aparelho
+const KEY='meta50mil2027',LOCAL='Salvo só neste aparelho. Para ver no celular e no computador, abra pelo link do Claude.';
+const readLocal=()=>JSON.parse(localStorage.getItem(KEY)||'{}')||{};
+let marks={},local=false,ref=null,ready=false,busy=false,dirty=false;
 $('grid').innerHTML=V.map((v,i)=>`<button id="q${i}" data-i="${i}" class="${i<48?'a':i<96?'b':'c'}" aria-pressed="false" aria-label="${v} reais" disabled>${v}</button>`).join('');
 const draw=()=>{
   let sum=0,mon=0,n=0;const now=ym();
@@ -56,6 +59,7 @@ const draw=()=>{
 };
 const say=t=>$('msg').textContent=t,HINT='Guardou? Toque no valor. Toque de novo para desfazer.';
 const save=async()=>{
+  if(local){try{localStorage.setItem(KEY,JSON.stringify(marks));say(LOCAL)}catch(e){say('Não salvou: este navegador está bloqueando o armazenamento.')}return}
   if(!ref)return;dirty=true;if(busy)return;busy=true;
   try{while(dirty){dirty=false;await ref.set({marks:{...marks}})}say(HINT)}
   catch(e){dirty=false;say('Não salvou. Verifique a internet e recarregue a página.')}
@@ -66,7 +70,15 @@ draw();
 const t=setTimeout(()=>{if(!ready)say('Ainda conectando. Se demorar, recarregue a página.')},10000);
 (async()=>{
   const db=window.claude?.use?await claude.use('db'):null;
-  if(!db){clearTimeout(t);ready=true;draw();say('Sem conexão com o salvamento: o que marcar agora não fica guardado.');return}
+  if(!db){
+    clearTimeout(t);
+    if(window.claude){ready=true;draw();say('Sem conexão com o salvamento: o que marcar agora não fica guardado.');return}
+    local=true;
+    try{marks=readLocal();say(LOCAL)}catch(e){say('Não consegui ler as marcações salvas neste navegador.')}
+    ready=true;draw();
+    addEventListener('storage',e=>{if(e.key===KEY){try{marks=readLocal();draw()}catch(e){}}});
+    return;
+  }
   ref=db.doc('progress/main');
   ref.onSnapshot(s=>{
     if(s.metadata?.fromCache&&!ready)return;
