@@ -22,6 +22,10 @@ b{font-weight:900;font-variant-numeric:tabular-nums}
 .mes{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px}
 .mes b{font-size:20px}
 #msg{margin:0 0 12px;text-align:center;font-size:14px;min-height:20px;color:#ffd98c}
+#login{display:flex;gap:8px;max-width:420px;margin:0 auto 16px}
+#login[hidden]{display:none}
+#login input{flex:1;height:46px;border:0;border-radius:7px;padding:0 12px;font:inherit;background:#fbf8f0;color:#17251f}
+#login button{height:46px;border:0;border-radius:7px;padding:0 18px;font:700 16px Montserrat,system-ui,sans-serif;background:#f5b53f;color:#17251f;cursor:pointer}
 #grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;background:#fbf8f0;padding:8px;border-radius:14px}
 #grid button{height:46px;border:0;border-radius:7px;font:700 16px Montserrat,system-ui,sans-serif;color:#17251f;padding:0;cursor:pointer;touch-action:manipulation}
 .a{background:#aedcbf}.b{background:#f9df8c}.c{background:#f4baac}
@@ -36,6 +40,7 @@ b{font-weight:900;font-variant-numeric:tabular-nums}
 <div class="bar"><i id="fill"></i></div><p id="pct"></p></section>
 <section class="mes"><div><span>marcado neste mês</span><b id="month">R$ 0</b></div><div><span>média mensal até dezembro</span><b id="avg"></b></div></section>
 <p id="msg" role="status">Carregando suas marcações…</p>
+<form id="login" hidden><input id="pw" type="password" aria-label="Senha" placeholder="Senha" autocomplete="current-password" required><button>Entrar</button></form>
 <section id="grid" aria-label="Valores para guardar"></section>
 </main><script>
 {
@@ -45,7 +50,7 @@ const V=[...Array(131)].map((_,i)=>(i+1)*5).concat(370).sort((a,b)=>a-b);
 const R=n=>'R$ '+Math.round(n).toLocaleString('pt-BR');
 const ym=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
 // Fora do Claude não há banco: as marcações ficam no navegador deste aparelho
-const KEY='meta50mil2027',LOCAL='Salvo só neste aparelho. Para ver no celular e no computador, abra pelo link do Claude.';
+const KEY='meta50mil2027',LOCAL='Salvo só neste aparelho. Não aparece em outros.';
 const readLocal=()=>JSON.parse(localStorage.getItem(KEY)||'{}')||{};
 let marks={},local=false,ref=null,ready=false,busy=false,dirty=false;
 $('grid').innerHTML=V.map((v,i)=>`<button id="q${i}" data-i="${i}" class="${i<48?'a':i<96?'b':'c'}" aria-pressed="false" aria-label="${v} reais" disabled>${v}</button>`).join('');
@@ -58,14 +63,48 @@ const draw=()=>{
   $('month').textContent=R(mon);$('avg').textContent=R(left/m);
 };
 const say=t=>$('msg').textContent=t,HINT='Guardou? Toque no valor. Toque de novo para desfazer.';
-const save=async()=>{
+// Na Vercel: /api/marks guarda no banco. O que ainda não foi enviado fica em pending, no aparelho.
+const PW=KEY+':senha',PEND=KEY+':pendente';
+let remote=false,pending={};
+const keep=()=>localStorage.setItem(PEND,JSON.stringify(pending));
+const call=async changes=>{
+  const r=await fetch('/api/marks',{method:changes?'POST':'GET',cache:'no-store',headers:{'Content-Type':'application/json','X-Senha':encodeURIComponent(localStorage.getItem(PW)||'')},body:changes?JSON.stringify({changes}):undefined});
+  if(!r.ok)throw Object.assign(new Error('api'),{status:r.status});
+  return (await r.json()).marks;
+};
+const sync=async()=>{
+  if(busy)return;busy=true;
+  try{
+    do{
+      const sent={...pending},server=await call(Object.keys(sent).length?sent:null);
+      for(const k in sent)if(pending[k]===sent[k])delete pending[k];
+      // Leva para o banco o que foi marcado neste aparelho antes de ele existir
+      const old=readLocal();
+      for(const k in old)if(!server[k]&&!(k in pending))pending[k]=old[k];
+      keep();localStorage.removeItem(KEY);
+      marks={...server};
+      for(const k in pending)if(pending[k])marks[k]=pending[k];else delete marks[k];
+      ready=true;$('login').hidden=true;draw();
+    }while(Object.keys(pending).length);
+    say(HINT);
+  }catch(e){
+    if(e.status===401){ready=false;draw();$('login').hidden=false;say(localStorage.getItem(PW)?'Senha incorreta. Tente de novo.':'Digite a senha para abrir suas marcações.');localStorage.removeItem(PW)}
+    else if(e.status===429)say('Muitas tentativas de senha. Espere 15 minutos.');
+    else if(!ready&&(e.status===501||e.status===404)){busy=false;return false}
+    else say(ready?'Ainda não enviado. Está guardado neste aparelho e vou tentar de novo.':'Não consegui abrir suas marcações. Vou tentar de novo.');
+  }
+  busy=false;return true;
+};
+$('login').addEventListener('submit',e=>{e.preventDefault();localStorage.setItem(PW,$('pw').value);$('pw').value='';say('Entrando…');sync()});
+const save=async k=>{
+  if(remote){pending[k]=marks[k]||null;keep();sync();return}
   if(local){try{localStorage.setItem(KEY,JSON.stringify(marks));say(LOCAL)}catch(e){say('Não salvou: este navegador está bloqueando o armazenamento.')}return}
   if(!ref)return;dirty=true;if(busy)return;busy=true;
   try{while(dirty){dirty=false;await ref.set({marks:{...marks}})}say(HINT)}
   catch(e){dirty=false;say('Não salvou. Verifique a internet e recarregue a página.')}
   busy=false;
 };
-$('grid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ready)return;const k='q'+b.dataset.i;if(marks[k])delete marks[k];else marks[k]=ym();draw();save()});
+$('grid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ready)return;const k='q'+b.dataset.i;if(marks[k])delete marks[k];else marks[k]=ym();draw();save(k)});
 draw();
 const t=setTimeout(()=>{if(!ready)say('Ainda conectando. Se demorar, recarregue a página.')},10000);
 (async()=>{
@@ -73,6 +112,15 @@ const t=setTimeout(()=>{if(!ready)say('Ainda conectando. Se demorar, recarregue 
   if(!db){
     clearTimeout(t);
     if(window.claude){ready=true;draw();say('Sem conexão com o salvamento: o que marcar agora não fica guardado.');return}
+    if(location.protocol!=='file:'){
+      try{pending=JSON.parse(localStorage.getItem(PEND)||'{}')}catch(e){}
+      remote=await sync();
+      if(remote){
+        const again=()=>{if(!document.hidden&&$('login').hidden)sync()};
+        document.addEventListener('visibilitychange',again);addEventListener('online',again);setInterval(again,60000);
+        return;
+      }
+    }
     local=true;
     try{marks=readLocal();say(LOCAL)}catch(e){say('Não consegui ler as marcações salvas neste navegador.')}
     ready=true;draw();
